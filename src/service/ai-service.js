@@ -45,7 +45,8 @@ async function analyzeMood(userId, text) {
 
   try {
     const raw = await azureChat(emotionPrompt);
-    emotionsArray = JSON.parse(raw);
+    // The model sometimes wraps JSON in a markdown code fence
+    emotionsArray = JSON.parse(raw.replace(/```(?:json)?/g, '').trim());
   } catch (err) {
     console.error("Emotion analysis failed:", err);
     emotionsArray = [{ label: "neutral", score: "100.00" }];

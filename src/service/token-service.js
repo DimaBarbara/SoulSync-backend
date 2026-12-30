@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const jwt = require('jsonwebtoken');
 const { getEnvVar } = require('../utils/getEnvVar');
 const tokenModel = require('../models/token-model');
@@ -10,6 +11,7 @@ class TokenService {
     });
     const refreshToken = jwt.sign(payload, getEnvVar('JWT_REFRESH_SECRET'), {
       expiresIn: '30d',
+      jwtid: randomUUID(),
     });
     return {
       accessToken,
@@ -22,7 +24,7 @@ class TokenService {
       const userData = jwt.verify(token, getEnvVar('JWT_ACCESS_SECRET'));
       return userData
     } catch (error) {
-      console.log(error)
+      console.log('Invalid access token:', error.message)
     }
   }
   validateRefreshToken(token) {
@@ -34,14 +36,17 @@ class TokenService {
     }
   }
 
-  async saveToken(userId, refreshToken) {
-    const tokenData = await tokenModel.findOne({ user: userId });
-    if (tokenData) {
-      tokenData.refreshToken = refreshToken;
-      return tokenData.save();
+  // One record per device; refreshing replaces only that device's token
+  async saveToken(userId, refreshToken, oldRefreshToken) {
+    if (oldRefreshToken) {
+      const tokenData = await tokenModel.findOne({ refreshToken: oldRefreshToken });
+      if (tokenData) {
+        tokenData.refreshToken = refreshToken;
+        tokenData.createdAt = new Date();
+        return tokenData.save();
+      }
     }
-    const token = await tokenModel.create({ user: userId, refreshToken });
-    return token;
+    return tokenModel.create({ user: userId, refreshToken });
   }
 
   async removeToken(refreshToken) {
